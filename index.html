@@ -45,7 +45,7 @@
     <div class="badge" id="bdg"><span class="dot"></span><span id="dname"></span></div>
   </div>
   <div class="controls">
-    <label class="up" id="ulbl"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span id="utxt">Загрузить PDF</span><input type="file" id="pin" accept="application/pdf"></label>
+    <label class="up" id="ulbl"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span id="utxt">Загрузить PDF</span><input type="file" id="pin" accept="application/pdf,.pdf"></label>
     <button class="prim" id="b1" disabled><svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>Карта</button>
     <button id="b3" disabled><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="18" rx="1.5"/><rect x="14" y="3" width="7" height="18" rx="1.5"/></svg>3 карты</button>
     <button id="clr" disabled><svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg></button>
@@ -60,22 +60,20 @@
   </div>
 </main>
 <div id="modal" onclick="this.style.display='none'"><button class="cm">✕ Закрыть</button><img id="mimg" src=""></div>
-<script>
+<script type="module">
+  import * as pdfjsLib from './pdf.min.mjs';
+  pdfjsLib.GlobalWorkerOptions.workerSrc = './pdf.worker.min.mjs';
+
   const g=id=>document.getElementById(id);
-  const s=document.createElement('script');
-  s.src=['https://jsdelivr.net','/npm/pdfjs-dist@3.11.174/build/pdf.min.js'].join('');
-  s.onload=()=>{g('cnt').textContent='Выберите PDF';};
-  s.onerror=()=>{g('cnt').textContent='Нет связи с сервером';};
-  document.head.appendChild(s);
+  g('cnt').textContent='Выберите PDF';
 
   let pdfDoc=null,first=1,last=1,rem=[];
   const clsIco='<svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
 
   g('pin').onchange=async e=>{
     const f=e.target.files[0];if(!f)return;
-    if(typeof pdfjsLib==='undefined'){g('cnt').textContent='Подождите секунду...';return;}
     try{
-      g('cnt').textContent='Открываю...';
+      g('cnt').textContent='Читаю колоду...';
       const buf=await f.arrayBuffer();
       const raw=new TextDecoder('latin1').decode(buf);
       const parts=raw.split('/Type');
@@ -86,7 +84,8 @@
           if(!img&&pCnt<=10){if(parts[i].includes('/Image')||parts[i].includes('/XObject'))img=true;else start=pCnt+1;}
         }
       }
-      pdfDoc=await pdfjsLib.getDocument({data:buf,disableWorker:true}).promise;
+      const bytes=new Uint8Array(buf);
+      pdfDoc=await pdfjsLib.getDocument({data:bytes}).promise;
       last=pdfDoc.numPages;
       first=Math.min(start,last);
 
@@ -96,7 +95,7 @@
       g('dname').textContent=f.name.replace(/\.pdf$/i,'');
       reset();g('clr').disabled=false;
     }catch(err){
-      g('cnt').textContent='Ошибка файла';
+      g('cnt').textContent='Ошибка PDF';
     }
   };
 
@@ -108,11 +107,12 @@
   }
   async function renderPage(p){
     const page=await pdfDoc.getPage(p);
-    const vp=page.getViewport({scale:1.6});
+    const isMob=window.innerWidth<600;
+    const vp=page.getViewport({scale:isMob?1.5:2.0});
     const cv=document.createElement('canvas');
     cv.width=vp.width;cv.height=vp.height;
     await page.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
-    return cv.toDataURL('image/jpeg',0.85);
+    return cv.toDataURL('image/jpeg',0.86);
   }
   async function draw(){
     if(!rem.length||!pdfDoc)return;
