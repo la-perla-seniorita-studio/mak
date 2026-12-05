@@ -50,7 +50,7 @@
     <button id="b3" disabled><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="18" rx="1.5"/><rect x="14" y="3" width="7" height="18" rx="1.5"/></svg>3 карты</button>
     <button id="clr" disabled><svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg></button>
     <div class="sz"><span>Размер:</span><input type="range" id="sld" min="200" max="440" value="270"></div>
-    <span class="cnt" id="cnt">Подготовка...</span>
+    <span class="cnt" id="cnt">Выберите PDF</span>
   </div>
 </header>
 <main id="table">
@@ -70,6 +70,16 @@
   let pdfDoc=null,first=1,last=1,rem=[];
   const clsIco='<svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
 
+  async function openPdfWithFallback(buf){
+    const tryWorker = pdfjsLib.getDocument({data: new Uint8Array(buf)}).promise;
+    const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 2500));
+    try {
+      return await Promise.race([tryWorker, timeout]);
+    } catch (e) {
+      return await pdfjsLib.getDocument({data: new Uint8Array(buf), disableWorker: true}).promise;
+    }
+  }
+
   g('pin').onchange=async e=>{
     const f=e.target.files[0];if(!f)return;
     try{
@@ -84,8 +94,7 @@
           if(!img&&pCnt<=10){if(parts[i].includes('/Image')||parts[i].includes('/XObject'))img=true;else start=pCnt+1;}
         }
       }
-      const bytes=new Uint8Array(buf);
-      pdfDoc=await pdfjsLib.getDocument({data:bytes}).promise;
+      pdfDoc=await openPdfWithFallback(buf);
       last=pdfDoc.numPages;
       first=Math.min(start,last);
 
@@ -95,7 +104,7 @@
       g('dname').textContent=f.name.replace(/\.pdf$/i,'');
       reset();g('clr').disabled=false;
     }catch(err){
-      g('cnt').textContent='Ошибка PDF';
+      g('cnt').textContent='Ошибка: '+(err.message||'PDF');
     }
   };
 
